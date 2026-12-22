@@ -1,5 +1,5 @@
 // Offline cache: serve from cache, refresh in the background.
-const CACHE = 'podrida-v1';
+const CACHE = 'podrida-v2';
 const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'favicon.png', 'logo.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

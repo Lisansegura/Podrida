@@ -304,16 +304,33 @@
 
   const playedCount = g => g.rounds.filter(r => r.won).length;
 
+  // How many hands in a row (right before this one) the player bid 0.
+  function zeroStreak(g, roundIdx, pid) {
+    let n = 0;
+    for (let i = roundIdx - 1; i >= 0 && g.rounds[i].bids && g.rounds[i].bids[pid] === 0; i--) n++;
+    return n;
+  }
+  // After three 0s in a row you have to bid at least 1.
+  const mustBid = (g, roundIdx, pid) => zeroStreak(g, roundIdx, pid) >= 3;
+
   // Which number (if any) the last bidder can't say.
+  // If that would leave the dealer with no legal bid at all (1 card, forced to bid 1,
+  // and 1 would close), the closing rule is lifted for this hand.
   function forbiddenBid(g, roundIdx, bids) {
     if (!g.restrict) return null;
     const order = bidOrder(g, roundIdx);
     const last = order[order.length - 1];
     const others = order.slice(0, -1);
     if (others.some(p => bids[p.id] == null)) return null;
+    const cards = g.rounds[roundIdx].cards;
     const sum = others.reduce((a, p) => a + bids[p.id], 0);
-    const f = g.rounds[roundIdx].cards - sum;
-    return f >= 0 ? { id: last.id, value: f } : null;
+    const f = cards - sum;
+    if (f < 0) return null;
+    const must = mustBid(g, roundIdx, last.id);
+    let legal = 0;
+    for (let v = 0; v <= cards; v++) if (v !== f && !(must && v === 0)) legal++;
+    if (!legal) return { id: last.id, value: f, lifted: true };
+    return { id: last.id, value: f, lifted: false };
   }
 
   // ---------- Rendering ----------
@@ -478,11 +495,17 @@
       const rows = order.map((p, i) => {
         const isLast = i === order.length - 1;
         const nums = [];
+        const must = mustBid(g, g.cur, p.id);
         for (let v = 0; v <= r.cards; v++) {
-          const isForb = forb && forb.id === p.id && forb.value === v;
+          const isForb = (forb && !forb.lifted && forb.id === p.id && forb.value === v) || (must && v === 0);
           nums.push(`<button class="${bids[p.id] === v ? 'on' : ''} ${isForb ? 'forbid' : ''}" data-act="bid" data-p="${p.id}" data-v="${v}" ${isForb ? 'disabled' : ''}>${v}</button>`);
         }
-        const note = (forb && isLast && forb.value <= r.cards) ? `<div class="forbid-note">No puede pedir ${forb.value}: cerraría en ${r.cards}.</div>` : '';
+        const notes = [];
+        if (must) notes.push('Pidió 0 tres veces seguidas: tiene que pedir al menos 1.');
+        else if (zeroStreak(g, g.cur, p.id) === 2) notes.push('<span class="muted">Lleva dos 0 seguidos. Si pide 0 de nuevo, en la próxima está obligado a pedir.</span>');
+        if (forb && isLast && !forb.lifted) notes.push(`No puede pedir ${forb.value}: cerraría en ${r.cards}.`);
+        if (forb && isLast && forb.lifted) notes.push(`Como no puede pedir 0, esta vez sí puede cerrar en ${r.cards}.`);
+        const note = notes.map(n => `<div class="forbid-note">${n}</div>`).join('');
         return `<div class="bidrow">
           <div class="who"><b>${esc(p.name)}</b>${isLast ? '<span class="tag">reparte · pide último</span>' : ''}</div>
           <div class="nums">${nums.join('')}</div>${note}
@@ -491,11 +514,14 @@
 
       const all = order.every(p => bids[p.id] != null);
       const sum = order.reduce((a, p) => a + (bids[p.id] ?? 0), 0);
-      const invalid = all && g.restrict && sum === r.cards;
+      const closes = all && g.restrict && sum === r.cards && !(forb && forb.lifted);
+      const zeroBreak = order.some(p => bids[p.id] === 0 && mustBid(g, g.cur, p.id));
+      const invalid = closes || zeroBreak;
       let hint;
       if (!all) hint = `Pedidas: ${sum} · faltan pedir ${order.filter(p => bids[p.id] == null).length}`;
-      else if (invalid) hint = `Pedidas ${sum} de ${r.cards}: no puede cerrar`;
-      else hint = `Pedidas ${sum} de ${r.cards} · ${sum > r.cards ? 'se pasan ' + (sum - r.cards) : 'sobran ' + (r.cards - sum)}`;
+      else if (zeroBreak) hint = 'Alguien no puede pedir 0 en esta mano';
+      else if (closes) hint = `Pedidas ${sum} de ${r.cards}: no puede cerrar`;
+      else hint = `Pedidas ${sum} de ${r.cards} · ${sum > r.cards ? 'se pasan ' + (sum - r.cards) : sum === r.cards ? 'cierra justo' : 'sobran ' + (r.cards - sum)}`;
 
       return [head + `<div class="card"><p class="label">¿Cuántas pide cada uno?</p>${rows}</div>`,
         `<div class="foot"><div class="inner">
