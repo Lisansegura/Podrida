@@ -501,10 +501,8 @@
           nums.push(`<button class="${bids[p.id] === v ? 'on' : ''} ${isForb ? 'forbid' : ''}" data-act="bid" data-p="${p.id}" data-v="${v}" ${isForb ? 'disabled' : ''}>${v}</button>`);
         }
         const notes = [];
-        if (must) notes.push('Pidió 0 tres veces seguidas: tiene que pedir al menos 1.');
-        else if (zeroStreak(g, g.cur, p.id) === 2) notes.push('<span class="muted">Lleva dos 0 seguidos. Si pide 0 de nuevo, en la próxima está obligado a pedir.</span>');
+        if (must) notes.push('Obligado a pedir');
         if (forb && isLast && !forb.lifted) notes.push(`No puede pedir ${forb.value}: cerraría en ${r.cards}.`);
-        if (forb && isLast && forb.lifted) notes.push(`Como no puede pedir 0, esta vez sí puede cerrar en ${r.cards}.`);
         const note = notes.map(n => `<div class="forbid-note">${n}</div>`).join('');
         return `<div class="bidrow">
           <div class="who"><b>${esc(p.name)}</b>${isLast ? '<span class="tag">reparte · pide último</span>' : ''}</div>
@@ -519,7 +517,7 @@
       const invalid = closes || zeroBreak;
       let hint;
       if (!all) hint = `Pedidas: ${sum} · faltan pedir ${order.filter(p => bids[p.id] == null).length}`;
-      else if (zeroBreak) hint = 'Alguien no puede pedir 0 en esta mano';
+      else if (zeroBreak) hint = 'Hay alguien obligado a pedir';
       else if (closes) hint = `Pedidas ${sum} de ${r.cards}: no puede cerrar`;
       else hint = `Pedidas ${sum} de ${r.cards} · ${sum > r.cards ? 'se pasan ' + (sum - r.cards) : sum === r.cards ? 'cierra justo' : 'sobran ' + (r.cards - sum)}`;
 
